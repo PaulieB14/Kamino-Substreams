@@ -1,0 +1,86 @@
+syntax = "proto3";
+
+package kamino.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// Main events container
+message KaminoEvents {
+  repeated LendEvent lend_events = 1;
+  repeated LiquidityEvent liquidity_events = 2;
+  repeated VaultEvent vault_events = 3;
+  repeated MultiplyEvent multiply_events = 4;
+}
+
+// Kamino Lend Program Events
+message LendEvent {
+  string signature = 1;
+  uint64 slot = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  string user = 4;
+  string event_type = 5; // deposit, withdraw, borrow, repay, liquidate
+  string market = 6;
+  string asset = 7;
+  string amount = 8;
+  string collateral_amount = 9;
+  string borrow_rate = 10;
+  string supply_rate = 11;
+  string health_factor = 12;
+  string market_address = 13;
+  string reserve_address = 14;
+}
+
+// Kamino Liquidity Program Events  
+message LiquidityEvent {
+  string signature = 1;
+  uint64 slot = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  string user = 4;
+  string event_type = 5; // add_liquidity, remove_liquidity, swap
+  string vault = 6;
+  string asset_a = 7;
+  string asset_b = 8;
+  string amount_a = 9;
+  string amount_b = 10;
+  string lp_tokens = 11;
+  string price_a = 12;
+  string price_b = 13;
+  string fee = 14;
+  string vault_address = 15;
+}
+
+// Kamino Vault Program Events
+message VaultEvent {
+  string signature = 1;
+  uint64 slot = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  string user = 4;
+  string event_type = 5; // deposit, withdraw, harvest, rebalance
+  string vault = 6;
+  string strategy = 7;
+  string asset = 8;
+  string amount = 9;
+  string shares = 10;
+  string apy = 11;
+  string total_value_locked = 12;
+  string vault_address = 13;
+  string strategy_address = 14;
+}
+
+// Kamino Multiply Program Events
+message MultiplyEvent {
+  string signature = 1;
+  uint64 slot = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  string user = 4;
+  string event_type = 5; // open_position, close_position, adjust_leverage
+  string position = 6;
+  string collateral_asset = 7;
+  string debt_asset = 8;
+  string collateral_amount = 9;
+  string debt_amount = 10;
+  string leverage = 11;
+  string liquidation_threshold = 12;
+  string health_factor = 13;
+  string position_address = 14;
+}

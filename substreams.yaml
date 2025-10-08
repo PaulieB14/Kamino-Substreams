@@ -1,0 +1,44 @@
+specVersion: v0.1.0
+package:
+  name: kamino-finance-events
+  version: v1.0.1
+  description: "Complete Kamino Finance events extraction for Solana - Lending, Liquidity, and Vault operations"
+  image: /Users/paulbarba/Desktop/kamino.jpg
+  url: "https://github.com/paulbarba/kamino-finance-substreams"
+  doc: "Extract and transform Kamino Finance events including lending operations, liquidity management, and vault strategies on Solana blockchain"
+
+network: solana
+
+binaries:
+  default:
+    type: wasm/rust-v1
+    file: ./target/wasm32-unknown-unknown/release/kamino_finance_events.wasm
+
+protobuf:
+  files:
+    - kamino.proto
+  importPaths:
+    - ./proto
+
+modules:
+  - name: kamino_events
+    kind: map
+    initialBlock: 300000000
+    inputs:
+      - source: sf.solana.type.v1.Block
+    output:
+      type: proto:kamino.v1.KaminoEvents
+    doc: |
+      Extracts and transforms Kamino Finance events from Solana blocks.
+      
+      Monitors the following Kamino program IDs:
+      - Lend Program: GzFgdRJXmawPhGeBsyRCDLx4jAKPsvbUqoqitzppkzkW
+      - Liquidity Program: E35i5qn7872eEmBt15e5VGhziUBzCTm43XCSWvDoQNNv  
+      - Vault Program: Cyjb5r4P1j1YPEyUemWxMZKbTpBiyNQML1S1YpPvi9xE
+      - Multiply Program: KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD
+      
+      Event Types:
+      - Lend: deposit, withdraw, borrow, repay, liquidate
+      - Liquidity: add_liquidity, remove_liquidity, swap
+      - Vault: deposit, withdraw, harvest, rebalance
+      - Multiply: open_position, close_position, adjust_leverage
