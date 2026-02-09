@@ -1,157 +1,130 @@
-# Kamino Finance Substreams
+# Kamino Finance Substreams v2.0.0
 
-A comprehensive Substreams package for extracting and transforming Kamino Finance events on Solana blockchain.
+Comprehensive Substreams package for indexing **all Kamino Finance protocol activity** on Solana - with stores and SQL sink support.
 
-## Overview
+## Architecture
 
-This package provides real-time extraction of all Kamino Finance protocol events including:
+```
+sf.solana.type.v1.Block
+        |
+        v
++-------------------+
+| map_kamino_events  |  Extract ALL Kamino events from 4 programs
++--------+----------+
+         |
+    +----+----+--------------+
+    v         v              v
++--------+ +----------+ +--------------+
+|store_  | |store_    | |db_out        |
+|reserves| |user_     | |(SQL sink)    |
+|        | |positions | |              |
++--------+ +----------+ +--------------+
+```
 
-- **Lending Operations**: Deposit, withdraw, borrow, repay, liquidate
-- **Liquidity Management**: Add/remove liquidity, swaps
-- **Vault Strategies**: Deposit, withdraw, harvest, rebalance
-- **Multiply Positions**: Open/close leveraged positions, adjust leverage
+### Modules
 
-## Features
+| Module | Type | Description |
+|--------|------|-------------|
+| `map_kamino_events` | Map | Extracts and decodes all Kamino instructions using real Anchor discriminators |
+| `store_reserves` | Store | Tracks reserve metadata (mints, markets) by reserve address |
+| `store_user_positions` | Store | Tracks user deposit/borrow positions per reserve |
+| `db_out` | Map (Sink) | Outputs `DatabaseChanges` for PostgreSQL/ClickHouse via `substreams-sink-sql` |
 
-### 🏦 Lending Program Events
-- **Deposit**: Users deposit collateral into lending pools
-- **Withdraw**: Users withdraw collateral from lending pools
-- **Borrow**: Users borrow against their collateral
-- **Repay**: Users repay borrowed amounts
-- **Liquidate**: Liquidate undercollateralized positions
-
-### 💧 Liquidity Program Events
-- **Add Liquidity**: Add liquidity to trading pools
-- **Remove Liquidity**: Remove liquidity from pools
-- **Swap**: Execute token swaps between assets
-
-### 🏛️ Vault Program Events
-- **Deposit**: Deposit into yield farming strategies
-- **Withdraw**: Withdraw from strategy vaults
-- **Harvest**: Harvest accumulated yield
-- **Rebalance**: Rebalance strategy allocations
-
-### ⚡ Multiply Program Events
-- **Open Position**: Open leveraged positions
-- **Close Position**: Close leveraged positions
-- **Adjust Leverage**: Adjust position leverage ratios
-
-## Usage
-
-### Quick Start
+## Quick Start
 
 ```bash
-# Start streaming with GUI
-substreams gui kamino-finance-events@v1.0.0
+# Stream events (GUI mode)
+substreams gui ./substreams.yaml map_kamino_events -s 300000000 -t +100
 
-# Run with specific parameters
-substreams run kamino-finance-events@v1.0.0 kamino_events \
+# Stream events (JSON output)
+substreams run ./substreams.yaml map_kamino_events \
   -e mainnet.sol.streamingfast.io:443 \
-  --start-block 300000000 \
-  --stop-block +10
+  -s 300000000 -t +1000 -o jsonl
+
+# Run SQL sink to PostgreSQL
+substreams-sink-sql setup "psql://user:pass@localhost:5432/kamino?sslmode=disable" ./kamino-finance-events-v2.0.0.spkg
+substreams-sink-sql run "psql://user:pass@localhost:5432/kamino?sslmode=disable" ./kamino-finance-events-v2.0.0.spkg
 ```
 
-### Output Format
+## Monitored Programs
 
-The package outputs structured events in the following format:
+| Program | ID | Events |
+|---------|-------------|--------|
+| **klend** (Lending) | `KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD` | deposit, withdraw, borrow, repay, liquidate, flash_borrow, flash_repay, deposit_and_collateralize, withdraw_and_redeem |
+| **Liquidity** | `E35i5qn7872eEmBt15e5VGhziUBzCTm43XCSWvDoQNNv` | deposit, withdraw, invest, divest, rebalance, swap |
+| **kVault** | `kvauTFR3qESFtbxNsJnCU5yCCGPKGastMCHSsXzkvba` | deposit, withdraw, invest, divest |
+| **kFarms** | `FarmsPZpWu9i7Kky8tPN37rs2TpmMrAZrC7S7vJa91Hr` | init_farm, refresh_farms, init_obligation_farms |
 
-```protobuf
-message KaminoEvents {
-  repeated LendEvent lend_events = 1;
-  repeated LiquidityEvent liquidity_events = 2;
-  repeated VaultEvent vault_events = 3;
-  repeated MultiplyEvent multiply_events = 4;
-}
+## Key Features
+
+- **Real Anchor discriminators** - Uses SHA256-based instruction matching (not hardcoded bytes)
+- **Actual decoded amounts** - Parses u64 values from instruction data (not placeholders)
+- **Inner instruction support** - Handles CPI calls for complete event coverage
+- **Full account resolution** - Resolves all accounts including loaded addresses
+- **Store modules** - Track reserve metadata and user positions across blocks
+- **SQL sink ready** - Direct PostgreSQL/ClickHouse integration via `db_out`
+
+## SQL Schema
+
+The `db_out` module writes to 4 tables:
+
+- `kamino_lend_events` - All lending operations with user, reserve, amounts
+- `kamino_liquidity_events` - Liquidity pool operations
+- `kamino_vault_events` - Vault deposit/withdraw operations
+- `kamino_multiply_events` - Farm/multiply operations
+
+See [schema.sql](./schema.sql) for the full schema with indexes.
+
+## Building from Source
+
+```bash
+# Prerequisites: Rust, substreams CLI, buf CLI
+rustup target add wasm32-unknown-unknown
+
+# Clone
+git clone https://github.com/PaulieB14/Kamino-Substreams.git
+cd Kamino-Substreams
+
+# Build
+substreams build
+
+# Visualize module graph
+substreams graph
+
+# Test with small block range
+substreams run ./substreams.yaml map_kamino_events -s 300000000 -t +100
 ```
-
-### Event Data Structure
-
-Each event includes:
-- **Transaction Signature**: Unique transaction identifier
-- **Slot**: Solana slot number
-- **Timestamp**: Block timestamp
-- **User**: User account address
-- **Event Type**: Specific operation type
-- **Asset Information**: Token details and amounts
-- **Market Data**: Rates, health factors, APY
-- **Address Tracking**: Program, vault, and strategy addresses
-
-## Program IDs
-
-The package monitors the following Kamino program IDs:
-
-- **Lend Program**: `GzFgdRJXmawPhGeBsyRCDLx4jAKPsvbUqoqitzppkzkW`
-- **Liquidity Program**: `E35i5qn7872eEmBt15e5VGhziUBzCTm43XCSWvDoQNNv`
-- **Vault Program**: `Cyjb5r4P1j1YPEyUemWxMZKbTpBiyNQML1S1YpPvi9xE`
-- **Multiply Program**: `KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD`
 
 ## Network
 
-- **Blockchain**: Solana
-- **Network**: Mainnet
-- **Initial Block**: 300000000
-
-## Examples
-
-### Lending Event Example
-```json
-{
-  "signature": "5J7X8K9L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2G3H4I5J6K7L8M9N0O1P2Q3R4S5T6U7V8W9X0Y1Z2A3B4C5D6E7F8G9H0I1J2K3L4M5N6O7P8Q9R0S1T2U3V4W5X6Y7Z8A9B0C1D2E3F4G5H6I7J8K9L0M1N2O3P4Q5R6S7T8U9V0W1X2Y3Z4A5B6C7D8E9F0G1H2I3J4K5L6M7N8O9P0Q1R2S3T4U5V6W7X8Y9Z0A1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q7R8S9T0U1V2W3X4Y5Z6A7B8C9D0E1F2G3H4I5J6K7L8M9N0O1P2Q3R4S5T6U7V8W9X0Y1Z2A3B4C5D6E7F8G9H0I1J2K3L4M5N6O7P8Q9R0S1T2U3V4W5X6Y7Z8A9B0C1D2E3F4G5H6I7J8K9L0M1N2O3P4Q5R6S7T8U9V0W1X2Y3Z4",
-  "slot": 300000001,
-  "timestamp": "2024-01-01T12:00:00Z",
-  "user": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
-  "event_type": "deposit",
-  "market": "Kamino Market",
-  "asset": "SOL",
-  "amount": "1000000000",
-  "collateral_amount": "1000000000",
-  "borrow_rate": "0.05",
-  "supply_rate": "0.03",
-  "health_factor": "1.5",
-  "market_address": "GzFgdRJXmawPhGeBsyRCDLx4jAKPsvbUqoqitzppkzkW",
-  "reserve_address": "E35i5qn7872eEmBt15e5VGhziUBzCTm43XCSWvDoQNNv"
-}
-```
-
-## Development
-
-### Building from Source
-
-```bash
-# Clone the repository
-git clone <repository-url>
-cd kamino-finance-substreams
-
-# Build the package
-substreams build
-
-# Test locally
-substreams run substreams.yaml kamino_events --start-block 300000000 --stop-block +1
-```
-
-### Dependencies
-
-- Rust 1.70+
-- Substreams CLI
-- Solana toolchain
-- Protobuf compiler
-
-## License
-
-MIT License - see LICENSE file for details.
-
-## Support
-
-For issues and questions:
-- GitHub Issues: [Create an issue](https://github.com/your-repo/issues)
-- Documentation: [Substreams Docs](https://docs.substreams.dev)
-- Kamino Finance: [Official Docs](https://docs.kamino.finance)
+- **Blockchain**: Solana Mainnet
+- **Initial Block**: 300,000,000
+- **Package**: `kamino-finance-events` v2.0.0
 
 ## Changelog
 
-### v1.0.0
-- Initial release
-- Complete Kamino Finance event extraction
-- Support for all major protocol operations
-- Comprehensive protobuf schemas
-- Production-ready package
+### v2.0.0
+- Complete architecture redesign with 4 modules (map, 2 stores, SQL sink)
+- Real Anchor instruction discriminator matching via SHA256
+- Actual u64 amount decoding from instruction data
+- Inner instruction (CPI) parsing for complete coverage
+- `store_reserves` for tracking reserve metadata
+- `store_user_positions` for tracking user deposit/borrow positions
+- `db_out` SQL sink with PostgreSQL schema
+- Updated dependencies (substreams 0.7, substreams-solana 0.14)
+- Proper `[lib]` crate-type `cdylib` (was incorrectly `[[bin]]`)
+- Added kVault and kFarms program monitoring
+- Comprehensive SQL schema with indexes
+
+### v1.0.1
+- Initial release with single map module
+
+## License
+
+MIT
+
+## Links
+
+- [Kamino Finance](https://kamino.finance)
+- [Substreams Documentation](https://substreams.streamingfast.io)
+- [substreams.dev Registry](https://substreams.dev/packages/kamino-finance-events)

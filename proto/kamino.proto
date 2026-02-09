@@ -4,83 +4,163 @@ package kamino.v1;
 
 import "google/protobuf/timestamp.proto";
 
-// Main events container
+// ============================================================================
+// Main Output Types
+// ============================================================================
+
+// Primary output from map_kamino_events
 message KaminoEvents {
   repeated LendEvent lend_events = 1;
   repeated LiquidityEvent liquidity_events = 2;
   repeated VaultEvent vault_events = 3;
   repeated MultiplyEvent multiply_events = 4;
+  BlockInfo block_info = 5;
 }
 
-// Kamino Lend Program Events
+// Block-level metadata
+message BlockInfo {
+  uint64 slot = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  string block_hash = 3;
+  uint32 lend_event_count = 4;
+  uint32 liquidity_event_count = 5;
+  uint32 vault_event_count = 6;
+  uint32 multiply_event_count = 7;
+}
+
+// ============================================================================
+// Kamino Lend (klend) Events
+// ============================================================================
+
 message LendEvent {
-  string signature = 1;
+  string tx_signature = 1;
   uint64 slot = 2;
   google.protobuf.Timestamp timestamp = 3;
-  string user = 4;
-  string event_type = 5; // deposit, withdraw, borrow, repay, liquidate
-  string market = 6;
-  string asset = 7;
-  string amount = 8;
-  string collateral_amount = 9;
-  string borrow_rate = 10;
-  string supply_rate = 11;
-  string health_factor = 12;
-  string market_address = 13;
-  string reserve_address = 14;
+  uint32 instruction_index = 4;
+
+  // Event classification
+  string event_type = 5;
+
+  // Accounts
+  string user = 6;
+  string obligation = 7;
+  string lending_market = 8;
+  string reserve = 9;
+  string liquidity_mint = 10;
+  string collateral_mint = 11;
+
+  // Amounts
+  uint64 amount = 12;
+
+  // Liquidation-specific
+  uint64 min_acceptable_received_amount = 13;
+  uint64 max_allowed_ltv_override_percent = 14;
+
+  // Program info
+  string program_id = 15;
+  bool is_inner_instruction = 16;
 }
 
-// Kamino Liquidity Program Events  
+// ============================================================================
+// Kamino Liquidity Events
+// ============================================================================
+
 message LiquidityEvent {
-  string signature = 1;
+  string tx_signature = 1;
   uint64 slot = 2;
   google.protobuf.Timestamp timestamp = 3;
-  string user = 4;
-  string event_type = 5; // add_liquidity, remove_liquidity, swap
-  string vault = 6;
-  string asset_a = 7;
-  string asset_b = 8;
-  string amount_a = 9;
-  string amount_b = 10;
-  string lp_tokens = 11;
-  string price_a = 12;
-  string price_b = 13;
-  string fee = 14;
-  string vault_address = 15;
-}
+  uint32 instruction_index = 4;
 
-// Kamino Vault Program Events
-message VaultEvent {
-  string signature = 1;
-  uint64 slot = 2;
-  google.protobuf.Timestamp timestamp = 3;
-  string user = 4;
-  string event_type = 5; // deposit, withdraw, harvest, rebalance
-  string vault = 6;
+  string event_type = 5;
+
+  // Accounts
+  string user = 6;
   string strategy = 7;
-  string asset = 8;
-  string amount = 9;
-  string shares = 10;
-  string apy = 11;
-  string total_value_locked = 12;
-  string vault_address = 13;
-  string strategy_address = 14;
+  string token_a_mint = 8;
+  string token_b_mint = 9;
+  string pool = 10;
+
+  // Amounts
+  uint64 amount_a = 11;
+  uint64 amount_b = 12;
+  uint64 shares = 13;
+
+  string program_id = 14;
+  bool is_inner_instruction = 15;
 }
 
-// Kamino Multiply Program Events
-message MultiplyEvent {
-  string signature = 1;
+// ============================================================================
+// Kamino Vault Events
+// ============================================================================
+
+message VaultEvent {
+  string tx_signature = 1;
   uint64 slot = 2;
   google.protobuf.Timestamp timestamp = 3;
-  string user = 4;
-  string event_type = 5; // open_position, close_position, adjust_leverage
-  string position = 6;
-  string collateral_asset = 7;
-  string debt_asset = 8;
-  string collateral_amount = 9;
-  string debt_amount = 10;
-  string leverage = 11;
-  string liquidation_threshold = 12;
-  string health_factor = 13;
-  string position_address = 14;
+  uint32 instruction_index = 4;
+
+  string event_type = 5;
+
+  // Accounts
+  string user = 6;
+  string vault = 7;
+  string reserve = 8;
+  string token_mint = 9;
+
+  // Amounts
+  uint64 amount = 10;
+  uint64 shares = 11;
+
+  string program_id = 12;
+  bool is_inner_instruction = 13;
+}
+
+// ============================================================================
+// Kamino Multiply Events
+// ============================================================================
+
+message MultiplyEvent {
+  string tx_signature = 1;
+  uint64 slot = 2;
+  google.protobuf.Timestamp timestamp = 3;
+  uint32 instruction_index = 4;
+
+  string event_type = 5;
+
+  // Accounts
+  string user = 6;
+  string obligation = 7;
+  string collateral_reserve = 8;
+  string debt_reserve = 9;
+
+  // Amounts
+  uint64 collateral_amount = 10;
+  uint64 debt_amount = 11;
+
+  string program_id = 12;
+  bool is_inner_instruction = 13;
+}
+
+// ============================================================================
+// Store Types
+// ============================================================================
+
+message ReserveInfo {
+  string reserve_address = 1;
+  string lending_market = 2;
+  string liquidity_mint = 3;
+  string collateral_mint = 4;
+  uint64 first_seen_slot = 5;
+  uint64 last_updated_slot = 6;
+  uint64 total_deposits = 7;
+  uint64 total_borrows = 8;
+}
+
+message UserPosition {
+  string user = 1;
+  string obligation = 2;
+  string reserve = 3;
+  uint64 deposited = 4;
+  uint64 borrowed = 5;
+  uint64 last_updated_slot = 6;
 }

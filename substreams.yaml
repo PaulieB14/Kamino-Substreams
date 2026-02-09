@@ -1,27 +1,34 @@
 specVersion: v0.1.0
 package:
   name: kamino-finance-events
-  version: v1.0.1
-  description: "Complete Kamino Finance events extraction for Solana - Lending, Liquidity, and Vault operations"
-  image: /Users/paulbarba/Desktop/kamino.jpg
-  url: "https://github.com/paulbarba/kamino-finance-substreams"
-  doc: "Extract and transform Kamino Finance events including lending operations, liquidity management, and vault strategies on Solana blockchain"
+  version: v2.0.0
+  url: https://github.com/PaulieB14/Kamino-Substreams
+  description: "Comprehensive Kamino Finance protocol indexer for Solana - Lending, Liquidity, Vaults & Multiply with stores and SQL sink"
 
-network: solana
-
-binaries:
-  default:
-    type: wasm/rust-v1
-    file: ./target/wasm32-unknown-unknown/release/kamino_finance_events.wasm
+imports:
+  solana: https://spkg.io/streamingfast/solana-common-v0.3.0.spkg
+  database: https://github.com/streamingfast/substreams-sink-database-changes/releases/download/v3.0.0/substreams-sink-database-changes-v3.0.0.spkg
+  sql: https://github.com/streamingfast/substreams-sink-sql/releases/download/protodefs-v1.0.7/substreams-sink-sql-protodefs-v1.0.7.spkg
 
 protobuf:
   files:
     - kamino.proto
   importPaths:
     - ./proto
+  excludePaths:
+    - sf/substreams
+    - google
+
+binaries:
+  default:
+    type: wasm/rust-v1
+    file: ./target/wasm32-unknown-unknown/release/kamino_finance_events.wasm
+
+network: solana-mainnet-beta
 
 modules:
-  - name: kamino_events
+  # ─── Primary Map: Extract all Kamino events from blocks ───
+  - name: map_kamino_events
     kind: map
     initialBlock: 300000000
     inputs:
@@ -29,16 +36,56 @@ modules:
     output:
       type: proto:kamino.v1.KaminoEvents
     doc: |
-      Extracts and transforms Kamino Finance events from Solana blocks.
-      
-      Monitors the following Kamino program IDs:
-      - Lend Program: GzFgdRJXmawPhGeBsyRCDLx4jAKPsvbUqoqitzppkzkW
-      - Liquidity Program: E35i5qn7872eEmBt15e5VGhziUBzCTm43XCSWvDoQNNv  
-      - Vault Program: Cyjb5r4P1j1YPEyUemWxMZKbTpBiyNQML1S1YpPvi9xE
-      - Multiply Program: KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD
-      
-      Event Types:
-      - Lend: deposit, withdraw, borrow, repay, liquidate
-      - Liquidity: add_liquidity, remove_liquidity, swap
-      - Vault: deposit, withdraw, harvest, rebalance
-      - Multiply: open_position, close_position, adjust_leverage
+      Extracts and decodes all Kamino Finance protocol events from Solana blocks.
+
+      Monitors 4 Kamino programs using real Anchor instruction discriminators:
+      - klend (KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD): Lending operations
+      - Liquidity (E35i5qn7872eEmBt15e5VGhziUBzCTm43XCSWvDoQNNv): Liquidity management
+      - kVault (kvauTFR3qESFtbxNsJnCU5yCCGPKGastMCHSsXzkvba): Vault strategies
+      - kFarms (FarmsPZpWu9i7Kky8tPN37rs2TpmMrAZrC7S7vJa91Hr): Farm rewards
+
+      Parses real amounts from instruction data (u64 LE after 8-byte discriminator).
+      Handles both top-level and inner (CPI) instructions.
+
+  # ─── Store: Track reserve metadata ───
+  - name: store_reserves
+    kind: store
+    initialBlock: 300000000
+    updatePolicy: set
+    valueType: proto:kamino.v1.ReserveInfo
+    inputs:
+      - map: map_kamino_events
+    doc: |
+      Tracks Kamino lending reserve metadata by reserve address.
+      Stores lending market association, mint addresses, and cumulative stats.
+
+  # ─── Store: Track user positions ───
+  - name: store_user_positions
+    kind: store
+    initialBlock: 300000000
+    updatePolicy: set
+    valueType: proto:kamino.v1.UserPosition
+    inputs:
+      - map: map_kamino_events
+    doc: |
+      Tracks user lending positions (deposits and borrows) per reserve.
+      Key format: {user}:{reserve}
+
+  # ─── SQL Sink: Output DatabaseChanges for PostgreSQL/ClickHouse ───
+  - name: db_out
+    kind: map
+    initialBlock: 300000000
+    inputs:
+      - map: map_kamino_events
+    output:
+      type: proto:sf.substreams.sink.database.v1.DatabaseChanges
+    doc: |
+      Transforms Kamino events into SQL database changes for PostgreSQL or ClickHouse.
+      Tables: kamino_lend_events, kamino_liquidity_events, kamino_vault_events, kamino_multiply_events
+
+sink:
+  module: db_out
+  type: sf.substreams.sink.sql.v1.Service
+  config:
+    schema: ./schema.sql
+    engine: postgres

@@ -1,20 +1,21 @@
 [package]
 name = "kamino-finance-events"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2021"
 
-[[bin]]
-name = "kamino_finance_events"
-path = "src/main.rs"
+[lib]
+crate-type = ["cdylib"]
 
 [dependencies]
-substreams = "0.5.0"
-substreams-solana = "0.13"
-prost = "0.11"
-prost-types = "0.11"
+substreams = "0.7"
+substreams-solana = "0.14"
+substreams-database-change = "4"
+prost = "0.13"
+prost-types = "0.13"
 bs58 = "0.5"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+sha2 = "0.10"
 
-[build-dependencies]
-prost-build = "0.11"
+[profile.release]
+lto = true
+opt-level = 's'
+strip = "debuginfo"
